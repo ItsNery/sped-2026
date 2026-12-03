@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\CatPlanEstatalDesarrollo;
+use App\Models\CatEje;
 use App\Models\CatProgramaDerivadoSectorial;
 use App\Models\CatProgramaDerivadoInstitucional;
 use App\Models\DatoAnual;
@@ -13,6 +14,39 @@ use Tests\TestCase;
 class OpenDataPedTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_transversal_exports_use_the_active_plan_axis_relationship(): void
+    {
+        $plan = CatPlanEstatalDesarrollo::create(['nombre' => 'PED prueba', 'gobernador' => 'Gobernador']);
+        $otherPlan = CatPlanEstatalDesarrollo::create(['nombre' => 'Otro PED', 'gobernador' => 'Gobernador']);
+        config()->set('sped.active_plan_id', $plan->id);
+        $institution = Institucion::create(['nombre' => 'Institución', 'titular' => 'Titular']);
+        $attributes = [
+            'nombre' => 'Indicador transversal', 'programa_derivado' => 'Plan Estatal de Desarrollo 2024-2030',
+            'programa' => 'Por Amor a Puebla', 'cod_tematica' => 'T1', 'tematica' => 'Tema',
+            'id_institucion' => $institution->id, 'linea_base' => 2023, 'dato_linea_base' => 10,
+            'meta_anio' => 2030, 'meta' => 20, 'meta_2024' => 20, 'unidad_medida' => 'Porcentaje',
+            'fuente' => 'Fuente', 'descripcion' => 'Descripción', 'periodicidad' => 'Anual',
+            'cobertura' => 'Estatal', 'tendencia' => 'Mayor es mejor', 'formula' => 'Dato / meta', 'fecha_actualizacion' => '2026-01-01',
+        ];
+        $axis = CatEje::create(['nombre' => 'Por Amor a Puebla', 'numero' => 6, 'plan_id' => $plan->id]);
+        $indicator = $axis->indicadores()->create($attributes);
+        $otherAxis = CatEje::create(['nombre' => 'Otro eje', 'numero' => 5, 'plan_id' => $plan->id]);
+        $otherAxis->indicadores()->create(array_merge($attributes, ['nombre' => 'Otro eje']));
+        $otherPlanAxis = CatEje::create(['nombre' => 'Eje anterior', 'numero' => 6, 'plan_id' => $otherPlan->id]);
+        $otherPlanAxis->indicadores()->create(array_merge($attributes, ['nombre' => 'Otro plan']));
+
+        $parameters = ['parametro' => 'indicadores-eje6-ped', 'nombre_archivo' => 'eje6'];
+        $this->post(route('datos-abiertos-ped.json'), $parameters)->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $indicator->id);
+        $csv = $this->post(route('datos-abiertos-ped.csv'), $parameters)->assertOk()->streamedContent();
+        $this->assertStringContainsString('Indicador transversal', $csv);
+        $this->assertStringNotContainsString('Otro eje', $csv);
+        $excel = $this->post(route('datos-abiertos-ped'), $parameters)->assertOk();
+        $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($excel->baseResponse->getFile()->getPathname())->getActiveSheet();
+        $this->assertSame('Indicador transversal', $sheet->getCell('B2')->getValue());
+        $this->assertEmpty($sheet->getCell('B3')->getValue());
+    }
 
     public function test_exports_use_validated_data_and_latest_year_results(): void
     {

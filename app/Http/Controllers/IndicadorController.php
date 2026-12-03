@@ -1453,8 +1453,8 @@ class IndicadorController extends Controller
                 Log::debug("IndicadorController@datosAbiertosPed: Aplicados filtros para Eje 5.");
                 break;
             case 'indicadores-eje6-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
-                    ->where('programa', 'Por Amor a Puebla');
+                $indicadoresQuery->whereHasMorph('indicadorable', [CatEje::class],
+                    fn (Builder $eje) => $eje->where('plan_id', $this->activePlan->id())->where('numero', 6));
                 Log::debug("IndicadorController@datosAbiertosPed: Aplicados filtros para Eje 6.");
                 break;
             default:
@@ -1676,8 +1676,8 @@ class IndicadorController extends Controller
                 Log::debug("IndicadorController@datosAbiertosPedCSV: Aplicados filtros para Eje 5.");
                 break;
             case 'indicadores-eje6-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
-                    ->where('programa', 'Por Amor a Puebla');
+                $indicadoresQuery->whereHasMorph('indicadorable', [CatEje::class],
+                    fn (Builder $eje) => $eje->where('plan_id', $this->activePlan->id())->where('numero', 6));
                 Log::debug("IndicadorController@datosAbiertosPedCSV: Aplicados filtros para Eje 6.");
                 break;
             default:
@@ -1839,8 +1839,8 @@ class IndicadorController extends Controller
                 Log::debug("IndicadorController@datosAbiertosPedJSON: Aplicados filtros para Eje 5.");
                 break;
             case 'indicadores-eje6-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
-                    ->where('programa', 'Por Amor a Puebla');
+                $indicadoresQuery->whereHasMorph('indicadorable', [CatEje::class],
+                    fn (Builder $eje) => $eje->where('plan_id', $this->activePlan->id())->where('numero', 6));
                 Log::debug("IndicadorController@datosAbiertosPedJSON: Aplicados filtros para Eje 6.");
                 break;
             default:
