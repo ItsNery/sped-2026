@@ -1402,13 +1402,14 @@ class IndicadorController extends Controller
             'fecha_actualizacion'
         )->with([
             'datosAnuales' => function ($query) {
-                $query->select('id_indicador', 'anio', 'valor_dato');
+                $query->where('validado', true)->select('id_indicador', 'anio', 'valor_dato', 'resultados', 'validado');
             },
             'ods',
             'institucion:id,nombre'
         ]);
 
         switch ($parametro) {
+            case 'total-indicadores':
             case 'total-indicadores-ped':
                 Log::debug("IndicadorController@datosAbiertosPed: Caso 'total-indicadores-ped', no se añaden filtros 'where' adicionales.");
                 break;
@@ -1419,6 +1420,12 @@ class IndicadorController extends Controller
             case 'indicadores-pd-ped':
                 $this->applyDerivedProgramFilter($indicadoresQuery);
                 Log::debug("IndicadorController@datosAbiertosPed: Aplicado filtro whereIn programa_derivado.");
+                break;
+            case 'programas-sectoriales':
+            case 'programas-especiales':
+            case 'programas-regionales':
+            case 'programas-institucionales':
+                $this->applyOpenDataProgramTypeFilter($indicadoresQuery, $parametro);
                 break;
             case 'indicadores-eje1-ped':
                 $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
@@ -1499,6 +1506,7 @@ class IndicadorController extends Controller
                 'formula',
                 'fecha_actualizacion'
             ]);
+            $datosIndicadorBase = array_merge($datosIndicadorBase, $this->openDataFichaValues($indicador));
             $datosIndicadorBase['nombre_institucion'] = $indicador->institucion ? $indicador->institucion->nombre : 'N/A';
             return array_merge($datosIndicadorBase, $camposAnualesParaExcel, ['ods' => $ods]);
         });
@@ -1511,6 +1519,8 @@ class IndicadorController extends Controller
             $spreadsheet = IOFactory::load($rutaPlantillaExcel);
             $sheet = $spreadsheet->getActiveSheet();
 
+            SpreadsheetValueSanitizer::bindStrings();
+            $sheet->fromArray(['Año Meta', 'Resultados', 'Avance Meta (%)', 'Semaforización', 'Último Dato', 'Año Último Dato'], null, 'AJ1');
             $fila = 2;
             foreach ($indicadoresParaExcel as $indicadorDataRow) {
                 $sheet->setCellValue("A{$fila}", $fila - 1);
@@ -1551,6 +1561,12 @@ class IndicadorController extends Controller
                 $sheet->setCellValue("AG{$fila}", $indicadorDataRow['dato_2029']);
                 $sheet->setCellValue("AH{$fila}", $indicadorDataRow['dato_2030']);
                 $sheet->setCellValue("AI{$fila}", $indicadorDataRow['nombre_institucion']);
+                $sheet->setCellValue("AJ{$fila}", $indicadorDataRow['meta_anio']);
+                $sheet->setCellValue("AK{$fila}", $indicadorDataRow['resultados']);
+                $sheet->setCellValue("AL{$fila}", $indicadorDataRow['avance']);
+                $sheet->setCellValue("AM{$fila}", $indicadorDataRow['semaforizacion']);
+                $sheet->setCellValue("AN{$fila}", $indicadorDataRow['ultimo_dato']);
+                $sheet->setCellValue("AO{$fila}", $indicadorDataRow['anio_ultimo_dato']);
                 $fila++;
             }
             Log::debug('IndicadorController@datosAbiertosPed: Datos escritos en la hoja de Excel.');
@@ -1610,7 +1626,7 @@ class IndicadorController extends Controller
             'fecha_actualizacion'
         )->with([
             'datosAnuales' => function ($query) {
-                $query->select('id_indicador', 'anio', 'valor_dato');
+                $query->where('validado', true)->select('id_indicador', 'anio', 'valor_dato', 'resultados', 'validado');
             },
             'ods:id,nombre',
             'institucion:id,nombre'
@@ -1627,6 +1643,12 @@ class IndicadorController extends Controller
             case 'indicadores-pd-ped':
                 $this->applyDerivedProgramFilter($indicadoresQuery);
                 Log::debug("IndicadorController@datosAbiertosPedCSV: Aplicado filtro whereIn programa_derivado.");
+                break;
+            case 'programas-sectoriales':
+            case 'programas-especiales':
+            case 'programas-regionales':
+            case 'programas-institucionales':
+                $this->applyOpenDataProgramTypeFilter($indicadoresQuery, $parametro);
                 break;
             case 'indicadores-eje1-ped':
                 $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
@@ -1686,7 +1708,12 @@ class IndicadorController extends Controller
             $fila['Periodicidad'] = $indicador->periodicidad;
             $fila['Cobertura'] = $indicador->cobertura;
             $fila['Tendencia'] = $indicador->tendencia;
-            $fila['Resultados Generales'] = $indicador->resultados;
+            $seguimiento = $this->openDataFichaValues($indicador);
+            $fila['Resultados Generales'] = $seguimiento['resultados'];
+            $fila['Avance Meta (%)'] = $seguimiento['avance'];
+            $fila['Semaforización'] = $seguimiento['semaforizacion'];
+            $fila['Último Dato'] = $seguimiento['ultimo_dato'];
+            $fila['Año Último Dato'] = $seguimiento['anio_ultimo_dato'];
             $fila['Fórmula'] = $indicador->formula;
             $fila['Fecha Actualización Indicador'] = $indicador->fecha_actualizacion;
             $fila['Institución'] = $indicador->institucion ? $indicador->institucion->nombre : 'N/A';
@@ -1763,7 +1790,7 @@ class IndicadorController extends Controller
             'formula',
             'fecha_actualizacion'
         )->with([
-            'datosAnuales:id,id_indicador,anio,valor_dato,resultados,observaciones,evidencia,fecha_actualizacion',
+            'datosAnuales' => fn ($query) => $query->where('validado', true)->select('id', 'id_indicador', 'anio', 'valor_dato', 'resultados', 'validado'),
             'ods:id,nombre',
             'institucion:id,nombre'
         ]);
@@ -1779,6 +1806,12 @@ class IndicadorController extends Controller
             case 'indicadores-pd-ped':
                 $this->applyDerivedProgramFilter($indicadoresQuery);
                 Log::debug("IndicadorController@datosAbiertosPedJSON: Aplicado filtro whereIn programa_derivado.");
+                break;
+            case 'programas-sectoriales':
+            case 'programas-especiales':
+            case 'programas-regionales':
+            case 'programas-institucionales':
+                $this->applyOpenDataProgramTypeFilter($indicadoresQuery, $parametro);
                 break;
             case 'indicadores-eje1-ped':
                 $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
@@ -1826,7 +1859,7 @@ class IndicadorController extends Controller
         $rangoDeAniosJson = range(2015, 2030);
 
         $datosParaJson = $indicadoresCollection->map(function ($indicador) use ($rangoDeAniosJson) {
-            $datosIndicador = $indicador->toArray();
+            $datosIndicador = array_merge($indicador->toArray(), $this->openDataFichaValues($indicador));
 
             $datosAnualesFormatoAncho = [];
             foreach ($rangoDeAniosJson as $year) {
@@ -2705,6 +2738,40 @@ class IndicadorController extends Controller
         }
 
         session()->forget('importFilePath');
+    }
+
+    private function applyOpenDataProgramTypeFilter($query, string $type): void
+    {
+        $classes = [
+            'programas-sectoriales' => CatProgramaDerivadoSectorial::class,
+            'programas-especiales' => CatProgramaDerivadoEspecial::class,
+            'programas-regionales' => CatProgramaDerivadoRegional::class,
+        ];
+
+        if ($type === 'programas-institucionales') {
+            $query->whereHas('programasInstitucionales', fn ($program) => $program->where('plan_estatal', $this->activePlan->id()));
+        } else {
+            $query->whereHasMorph('indicadorable', [$classes[$type]], fn ($program) => $program->where('plan_estatal', $this->activePlan->id()));
+        }
+    }
+
+    /** @return array{resultados: string, avance: float|null, semaforizacion: string, ultimo_dato: mixed, anio_ultimo_dato: mixed} */
+    private function openDataFichaValues(Indicador $indicador): array
+    {
+        $ultimo = $indicador->datos_anuales_validados
+            ->filter(fn ($dato) => trim((string) $dato->valor_dato) !== '')
+            ->sortByDesc('anio')->first();
+        $resultado = trim((string) ($ultimo?->resultados ?? ''));
+        $seguimiento = $indicador->calcularSemaforizacion(true);
+        $sinMedicion = in_array(mb_strtolower($seguimiento['semaforizacion']), ['solo línea base', 'no clasificado'], true);
+
+        return [
+            'resultados' => $resultado !== '' ? $resultado : 'Sin resultados registrados para el último año.',
+            'avance' => $sinMedicion ? null : $seguimiento['avance'],
+            'semaforizacion' => $seguimiento['semaforizacion'],
+            'ultimo_dato' => $sinMedicion ? null : $ultimo?->valor_dato,
+            'anio_ultimo_dato' => $sinMedicion ? null : $ultimo?->anio,
+        ];
     }
 
     private function applyDerivedProgramFilter($query): void

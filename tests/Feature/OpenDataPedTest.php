@@ -1,0 +1,70 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CatPlanEstatalDesarrollo;
+use App\Models\CatProgramaDerivadoSectorial;
+use App\Models\CatProgramaDerivadoInstitucional;
+use App\Models\DatoAnual;
+use App\Models\Institucion;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class OpenDataPedTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_exports_use_validated_data_and_latest_year_results(): void
+    {
+        $plan = CatPlanEstatalDesarrollo::create(['nombre' => 'PED prueba', 'gobernador' => 'Gobernador']);
+        config()->set('sped.active_plan_id', $plan->id);
+        $program = CatProgramaDerivadoSectorial::create(['nombre' => 'Programa prueba', 'color' => '#000000', 'icono' => 'fa-chart-line', 'plan_estatal' => $plan->id, 'documento' => 'https://example.test']);
+        $institution = Institucion::create(['nombre' => 'Institución', 'titular' => 'Titular']);
+        $indicator = $program->indicadores()->create([
+            'nombre' => 'Indicador prueba', 'programa_derivado' => 'Programa Sectorial', 'programa' => 'Programa prueba',
+            'cod_tematica' => 'T1', 'tematica' => 'Tema', 'id_institucion' => $institution->id,
+            'linea_base' => 2023, 'dato_linea_base' => 10, 'meta_anio' => 2030, 'meta' => 20,
+            'meta_2024' => 20, 'unidad_medida' => 'Porcentaje', 'fuente' => 'Fuente', 'descripcion' => 'Descripción',
+            'periodicidad' => 'Anual', 'cobertura' => 'Estatal', 'tendencia' => 'Mayor es mejor',
+            'fecha_actualizacion' => '2026-01-01', 'formula' => 'Dato / meta',
+        ]);
+        DatoAnual::create(['id_indicador' => $indicator->id, 'anio' => 2024, 'valor_dato' => 12, 'resultados' => 'Resultado anterior', 'validado' => true]);
+        DatoAnual::create(['id_indicador' => $indicator->id, 'anio' => 2025, 'valor_dato' => 18, 'resultados' => null, 'validado' => true]);
+        DatoAnual::create(['id_indicador' => $indicator->id, 'anio' => 2026, 'valor_dato' => 99, 'resultados' => 'Sin validar', 'validado' => false]);
+
+        $institutional = (new CatProgramaDerivadoInstitucional())->forceFill(['nombre' => 'Institucional prueba', 'tipo' => 'Institucional', 'imagen' => 'imagen', 'descripcion' => 'Descripción', 'color' => '#000000', 'plan_estatal' => $plan->id]);
+        $institutional->save();
+        $institutional->indicadores()->attach($indicator);
+
+        $this->get(route('ficha-tecnica.show', $indicator))->assertOk()
+            ->assertSee('Sin resultados registrados para el último año.')
+            ->assertSee('Moderado')->assertSee('90.00%');
+        $this->post(route('datos-abiertos-ped.json'), ['parametro' => 'programas-institucionales'])
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $indicator->id);
+        $this->get('/datos-abiertos-ped')->assertOk()->assertSee('Programas Derivados')->assertSee('programas-sectoriales');
+        $this->post(route('datos-abiertos-ped.json'), ['parametro' => 'programas-sectoriales'])
+            ->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.resultados', 'Sin resultados registrados para el último año.')
+            ->assertJsonPath('data.0.avance', 90)
+            ->assertJsonPath('data.0.semaforizacion', 'Moderado')
+            ->assertJsonPath('data.0.datos_anuales_historico.dato_2026', null);
+        $excel = $this->post(route('datos-abiertos-ped'), ['parametro' => 'programas-sectoriales', 'nombre_archivo' => 'prueba'])->assertOk();
+        $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($excel->baseResponse->getFile()->getPathname())->getActiveSheet();
+        $this->assertSame('Sin resultados registrados para el último año.', $sheet->getCell('AK2')->getValue());
+        $this->assertSame('Moderado', $sheet->getCell('AM2')->getValue());
+        $this->assertEmpty($sheet->getCell('AD2')->getValue());
+        $csv = $this->post(route('datos-abiertos-ped.csv'), ['parametro' => 'programas-sectoriales'])->assertOk()->streamedContent();
+        $this->assertStringContainsString('Sin resultados registrados para el último año.', $csv);
+        $this->assertStringContainsString('Moderado', $csv);
+        $this->assertStringNotContainsString('Sin validar', $csv);
+        $this->post(route('datos-abiertos-ped.json'), ['parametro' => 'programas-especiales'])->assertJsonCount(0, 'data');
+        $this->post(route('datos-abiertos-ped.json'), ['parametro' => 'invalid'])->assertStatus(400);
+
+        DatoAnual::where('id_indicador', $indicator->id)->delete();
+        $this->post(route('datos-abiertos-ped.json'), ['parametro' => 'programas-sectoriales'])
+            ->assertOk()->assertJsonPath('data.0.avance', null)
+            ->assertJsonPath('data.0.semaforizacion', 'Solo línea base');
+    }
+}
+
+

@@ -49,12 +49,12 @@
                             type="button" role="tab" aria-controls="ped-plan" aria-selected="false">
                             Plan Estatal de Desarrollo
                         </button>
-                        {{-- Comentado el 19 de mayo por que no hay derivados --}}
-                        {{-- <button class="nav-link" id="ped-programas-tab" data-bs-toggle="pill"
+
+                        <button class="nav-link" id="ped-programas-tab" data-bs-toggle="pill"
                             data-bs-target="#ped-programas" type="button" role="tab" aria-controls="ped-programas"
                             aria-selected="false">
                             Programas Derivados
-                        </button> --}}
+                        </button>
                     </div>
                 </div>
                 <div class="col-md-9">
@@ -474,80 +474,32 @@
                                 </tbody>
                             </table>
                         </div>
-                        {{-- Comentado el 19 de mayo por que aun no hay derivados --}}
-                        {{-- <div class="tab-pane fade" id="ped-programas" role="tabpanel"
-                            aria-labelledby="ped-programas-tab">
-                            <h4 class="h5 mb-3 fw-semibold" style="color: var(--color-primary);">Programas
-                                Derivados (PED)</h4>
-                            <p class="mb-4 text-muted">Programas sectoriales, regionales o especiales derivados
-                                del PED.</p>
+                        <div class="tab-pane fade" id="ped-programas" role="tabpanel" aria-labelledby="ped-programas-tab">
+                            <h4 class="h5 mb-3 fw-semibold" style="color: var(--color-primary);">Programas Derivados (PED)</h4>
+                            <p class="mb-4 text-muted">Indicadores por tipo de programa derivado.</p>
                             <table class="table table-bordered data-table">
-                                <thead>
-                                    <tr>
-                                        <th>Nombre del Conjunto</th>
-                                        <th>Formatos de Descarga</th>
-                                    </tr>
-                                </thead>
+                                <thead><tr><th>Nombre del Conjunto</th><th>Formatos de Descarga</th></tr></thead>
                                 <tbody>
-                                    <tr>
-                                        <td>Programas Sectoriales</td>
-                                        <td class="download-icons">
-                                            <a href="#" title="Descargar JSON"><img
-                                                    src="{{ asset('img/js.png') }}" alt="Icono de JS"
-                                                    title="Icono JS"></a>
-                                            <a href="#" title="Descargar CSV"><img
-                                                    src="{{ asset('img/csv.png') }}" alt="Icono de CSV"
-                                                    title=" Icono CSV"></a>
-                                            <a href="#" title="Descargar XLS"> <img
-                                                    src="{{ asset('img/xls.png') }}" alt="Icono de XLS"
-                                                    srcset="Icono XLS"></a>
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td>Programas Especiales</td>
-                                        <td class="download-icons">
-                                            <a href="#" title="Descargar JSON"><img
-                                                    src="{{ asset('img/js.png') }}" alt="Icono de JS"
-                                                    title="Icono JS"></a>
-                                            <a href="#" title="Descargar CSV"><img
-                                                    src="{{ asset('img/csv.png') }}" alt="Icono de CSV"
-                                                    title=" Icono CSV"></a>
-                                            <a href="#" title="Descargar XLS"> <img
-                                                    src="{{ asset('img/xls.png') }}" alt="Icono de XLS"
-                                                    srcset="Icono XLS"></a>
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td>Programas Institucionales</td>
-                                        <td class="download-icons">
-                                            <a href="#" title="Descargar JSON"><img
-                                                    src="{{ asset('img/js.png') }}" alt="Icono de JS"
-                                                    title="Icono JS"></a>
-                                            <a href="#" title="Descargar CSV"><img
-                                                    src="{{ asset('img/csv.png') }}" alt="Icono de CSV"
-                                                    title=" Icono CSV"></a>
-                                            <a href="#" title="Descargar XLS"> <img
-                                                    src="{{ asset('img/xls.png') }}" alt="Icono de XLS"
-                                                    srcset="Icono XLS"></a>
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td>Programas Regionales</td>
-                                        <td class="download-icons">
-                                            <a href="#" title="Descargar JSON"><img
-                                                    src="{{ asset('img/js.png') }}" alt="Icono de JS"
-                                                    title="Icono JS"></a>
-                                            <a href="#" title="Descargar CSV"><img
-                                                    src="{{ asset('img/csv.png') }}" alt="Icono de CSV"
-                                                    title=" Icono CSV"></a>
-                                            <a href="#" title="Descargar XLS"> <img
-                                                    src="{{ asset('img/xls.png') }}" alt="Icono de XLS"
-                                                    srcset="Icono XLS"></a>
-                                        </td>
-                                    </tr>
+                                    @foreach (['sectoriales' => 'Sectoriales', 'especiales' => 'Especiales', 'institucionales' => 'Institucionales', 'regionales' => 'Regionales'] as $tipo => $nombre)
+                                        <tr>
+                                            <td>Programas {{ $nombre }}</td>
+                                            <td class="download-icons">
+                                                @foreach (['json' => 'js', 'csv' => 'csv'] as $formato => $icono)
+                                                    <form action="{{ route('datos-abiertos-ped.' . $formato) }}" method="POST" target="{{ $formato === 'json' ? '_blank' : '_self' }}">
+                                                        @csrf
+                                                        <input type="hidden" name="parametro" value="programas-{{ $tipo }}">
+                                                        <input type="hidden" name="nombre_archivo" value="programas-{{ $tipo }}">
+                                                        <button type="submit" title="Descargar {{ strtoupper($formato) }} de programas {{ $nombre }}">
+                                                            <img src="{{ asset('img/' . $icono . '.png') }}" alt="{{ strtoupper($formato) }}">
+                                                        </button>
+                                                    </form>
+                                                @endforeach
+                                            </td>
+                                        </tr>
+                                    @endforeach
                                 </tbody>
                             </table>
-                        </div> --}}
+                        </div>
                     </div>
                 </div>
             </div>
