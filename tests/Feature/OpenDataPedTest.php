@@ -79,6 +79,9 @@ class OpenDataPedTest extends TestCase
         $this->post(route('datos-abiertos-ped.json'), ['parametro' => 'programas-sectoriales'])
             ->assertOk()->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.resultados', 'Sin resultados registrados para el último año.')
+            ->assertJsonPath('data.0.frecuencia_de_medicion', 'Anual')
+            ->assertJsonPath('data.0.metodo_de_calculo', 'Dato / meta')
+            ->assertJsonPath('data.0.responsable', 'Institución')
             ->assertJsonPath('data.0.avance', 90)
             ->assertJsonPath('data.0.semaforizacion', 'Moderado')
             ->assertJsonPath('data.0.datos_anuales_historico.dato_2026', null);
@@ -86,10 +89,16 @@ class OpenDataPedTest extends TestCase
         $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($excel->baseResponse->getFile()->getPathname())->getActiveSheet();
         $this->assertSame('Sin resultados registrados para el último año.', $sheet->getCell('AK2')->getValue());
         $this->assertSame('Moderado', $sheet->getCell('AM2')->getValue());
+        $this->assertSame('Frecuencia de medición', $sheet->getCell('M1')->getValue());
+        $this->assertSame('Método de cálculo', $sheet->getCell('P1')->getValue());
+        $this->assertSame('Responsable', $sheet->getCell('AI1')->getValue());
         $this->assertEmpty($sheet->getCell('AD2')->getValue());
         $csv = $this->post(route('datos-abiertos-ped.csv'), ['parametro' => 'programas-sectoriales'])->assertOk()->streamedContent();
         $this->assertStringContainsString('Sin resultados registrados para el último año.', $csv);
         $this->assertStringContainsString('Moderado', $csv);
+        $this->assertStringContainsString('Frecuencia de medición', $csv);
+        $this->assertStringContainsString('Método de cálculo', $csv);
+        $this->assertStringContainsString('Responsable', $csv);
         $this->assertStringNotContainsString('Sin validar', $csv);
         $this->post(route('datos-abiertos-ped.json'), ['parametro' => 'programas-especiales'])->assertJsonCount(0, 'data');
         $this->post(route('datos-abiertos-ped.json'), ['parametro' => 'invalid'])->assertStatus(400);

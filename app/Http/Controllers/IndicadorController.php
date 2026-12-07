@@ -1520,6 +1520,9 @@ class IndicadorController extends Controller
             $sheet = $spreadsheet->getActiveSheet();
 
             SpreadsheetValueSanitizer::bindStrings();
+            $sheet->setCellValue('M1', 'Frecuencia de medición');
+            $sheet->setCellValue('P1', 'Método de cálculo');
+            $sheet->setCellValue('AI1', 'Responsable');
             $sheet->fromArray(['Año Meta', 'Resultados', 'Avance Meta (%)', 'Semaforización', 'Último Dato', 'Año Último Dato'], null, 'AJ1');
             $fila = 2;
             foreach ($indicadoresParaExcel as $indicadorDataRow) {
@@ -1705,7 +1708,7 @@ class IndicadorController extends Controller
             $fila['Fuente'] = $indicador->fuente;
             $fila['Enlace'] = $indicador->liga;
             $fila['Descripción'] = $indicador->descripcion;
-            $fila['Periodicidad'] = $indicador->periodicidad;
+            $fila['Frecuencia de medición'] = $indicador->periodicidad;
             $fila['Cobertura'] = $indicador->cobertura;
             $fila['Tendencia'] = $indicador->tendencia;
             $seguimiento = $this->openDataFichaValues($indicador);
@@ -1714,9 +1717,9 @@ class IndicadorController extends Controller
             $fila['Semaforización'] = $seguimiento['semaforizacion'];
             $fila['Último Dato'] = $seguimiento['ultimo_dato'];
             $fila['Año Último Dato'] = $seguimiento['anio_ultimo_dato'];
-            $fila['Fórmula'] = $indicador->formula;
+            $fila['Método de cálculo'] = $indicador->formula;
             $fila['Fecha Actualización Indicador'] = $indicador->fecha_actualizacion;
-            $fila['Institución'] = $indicador->institucion ? $indicador->institucion->nombre : 'N/A';
+            $fila['Responsable'] = $indicador->institucion ? $indicador->institucion->nombre : 'N/A';
             $fila['ODS'] = $indicador->ods->pluck('nombre')->implode('; ');
 
             foreach ($rangoDeAniosCsv as $year) {
@@ -1860,6 +1863,9 @@ class IndicadorController extends Controller
 
         $datosParaJson = $indicadoresCollection->map(function ($indicador) use ($rangoDeAniosJson) {
             $datosIndicador = array_merge($indicador->toArray(), $this->openDataFichaValues($indicador));
+            $datosIndicador['frecuencia_de_medicion'] = $indicador->periodicidad;
+            $datosIndicador['metodo_de_calculo'] = $indicador->formula;
+            $datosIndicador['responsable'] = $indicador->institucion?->nombre ?? 'N/A';
 
             $datosAnualesFormatoAncho = [];
             foreach ($rangoDeAniosJson as $year) {
