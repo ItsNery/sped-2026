@@ -21,7 +21,7 @@ class ObjetivosPlaneacionTest extends TestCase
         $eje = CatEje::create(['nombre' => 'Eje', 'numero' => 1, 'plan_id' => $plan->id]);
         $institution = Institucion::create(['nombre' => 'Institución', 'titular' => 'Titular']);
         $data = ['nombre' => 'Indicador', 'programa_derivado' => $plan->nombre, 'programa' => 'Eje', 'cod_tematica' => 'T1', 'tematica' => 'Tema', 'id_institucion' => $institution->id, 'linea_base' => 2023, 'dato_linea_base' => 1, 'meta_anio' => 2030, 'meta' => 2, 'meta_2024' => 2, 'unidad_medida' => 'Porcentaje', 'fuente' => 'Fuente', 'descripcion' => 'Descripción', 'periodicidad' => 'Anual', 'cobertura' => 'Estatal', 'tendencia' => 'Mayor es mejor', 'fecha_actualizacion' => '2026-01-01', 'formula' => 'Dato'];
-        $indicator = $eje->indicadores()->create($data);
+        $indicator = $eje->indicadores()->create(array_merge($data, ['programa_derivado' => 'Plan Estatal de Desarrollo']));
         $second = $eje->indicadores()->create(array_merge($data, ['nombre' => 'Otro']));
         $sheet = new Spreadsheet();
         $sheet->getActiveSheet()->fromArray([
@@ -53,6 +53,21 @@ class ObjetivosPlaneacionTest extends TestCase
             $output = \PhpOffice\PhpSpreadsheet\IOFactory::load($excel->baseResponse->getFile()->getPathname())->getActiveSheet();
             $this->assertStringContainsString('Objetivo uno', $output->getCell('AP2')->getValue());
             $this->assertSame('No aplica', $output->getCell('AP3')->getValue());
+
+            $sheet->getActiveSheet()->setCellValue('H3', '1.3');
+            $sheet->getActiveSheet()->setCellValue('I3', 'Objetivo actualizado');
+            $sheet->getActiveSheet()->setCellValue('N3', null);
+            $sheet->getActiveSheet()->setCellValue('O3', null);
+            $sheet->getActiveSheet()->setCellValue('H4', '1.4');
+            $sheet->getActiveSheet()->setCellValue('I4', 'Objetivo incorporado');
+            (new Xlsx($sheet))->save($file);
+            $this->artisan('sped:revisar-objetivos', ['archivo' => $file, '--execute' => true])->assertExitCode(0);
+            $this->assertDatabaseCount('indicador_objetivo_planeacion', 2);
+            $this->assertDatabaseHas('indicador_estado_objetivos', ['indicador_id' => $second->id, 'estado' => 'registrado']);
+            $this->post(route('datos-abiertos-ped.json'), ['parametro' => 'indicadores-ped'])
+                ->assertOk()->assertJsonCount(1, 'data.0.objetivos')
+                ->assertJsonPath('data.0.objetivos.0.objetivo', 'Objetivo actualizado')
+                ->assertJsonPath('data.1.objetivos.0.objetivo', 'Objetivo incorporado');
 
             $sheet->getActiveSheet()->setCellValue('B3', 'Nombre incorrecto');
             (new Xlsx($sheet))->save($file);

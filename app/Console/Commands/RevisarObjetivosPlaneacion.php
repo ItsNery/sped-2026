@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\CatEje;
 use App\Models\Indicador;
 use App\Services\ActivePlanResolver;
 use Illuminate\Support\Facades\DB;
@@ -43,13 +44,14 @@ class RevisarObjetivosPlaneacion extends Command
             }
         }
 
-        $indicators = Indicador::forPlan($activePlan->id())->select('id', 'nombre', 'programa_derivado')->get()->keyBy('id');
+        $indicators = Indicador::forPlan($activePlan->id())->select('id', 'nombre', 'programa_derivado', 'indicadorable_type')->get()->keyBy('id');
         $errors = [];
         $seen = [];
         $objectives = [];
         $links = 0;
         $records = [];
         $statuses = [];
+        $instruments = [];
         $notApplicable = 0;
         $missingSource = 0;
         $rowCount = 0;
@@ -75,10 +77,13 @@ class RevisarObjetivosPlaneacion extends Command
             $notApplicableRow = $this->normalize($row[8] ?? '') === 'no aplica';
             $planAliases = ['plan estatal de desarrollo', 'plan estatal de desarrollo 2024-2030'];
             if ($this->normalize($indicator->programa_derivado) !== $this->normalize($instrument)
-                && !($notApplicableRow && in_array($this->normalize($instrument), $planAliases, true) && in_array($this->normalize($indicator->programa_derivado), $planAliases, true))) {
+                && !($indicator->indicadorable_type === CatEje::class && in_array($this->normalize($instrument), $planAliases, true) && in_array($this->normalize($indicator->programa_derivado), $planAliases, true))) {
                 $errors[] = "Fila {$line}: el instrumento no coincide con el indicador {$id}.";
                 continue;
             }
+            $instruments[(int) $id] = $indicator->indicadorable_type === CatEje::class
+                && in_array($this->normalize($instrument), $planAliases, true)
+                ? ['Plan Estatal de Desarrollo', 'Plan Estatal de Desarrollo 2024-2030'] : [$instrument];
             if ($notApplicableRow) {
                 if (!empty($row[14]) || !empty($row[18])) {
                     $errors[] = "Fila {$line}: No aplica tiene objetivos adicionales.";
@@ -132,7 +137,8 @@ class RevisarObjetivosPlaneacion extends Command
             return self::FAILURE;
         }
         if ($this->option('execute')) {
-            DB::transaction(function () use ($records, $statuses, $activePlan): void {
+            DB::transaction(function () use ($records, $statuses, $instruments, $activePlan): void {
+                $newLinks = [];
                 foreach ($records as $record) {
                     $indicatorId = $record['indicador_id'];
                     unset($record['indicador_id']);
@@ -141,12 +147,22 @@ class RevisarObjetivosPlaneacion extends Command
                         array_merge($record, ['plan_id' => $activePlan->id(), 'updated_at' => now(), 'created_at' => now()])
                     );
                     $objectiveId = DB::table('objetivos_planeacion')->where('identidad', $record['identidad'])->value('id');
+                    $newLinks[$indicatorId][] = $objectiveId;
                     DB::table('indicador_objetivo_planeacion')->updateOrInsert(
                         ['indicador_id' => $indicatorId, 'objetivo_id' => $objectiveId],
                         ['updated_at' => now(), 'created_at' => now()]
                     );
                 }
                 foreach ($statuses as $indicatorId => $status) {
+                    $obsolete = DB::table('indicador_objetivo_planeacion')
+                        ->where('indicador_id', $indicatorId)
+                        ->whereIn('objetivo_id', DB::table('objetivos_planeacion')
+                            ->select('id')->where('plan_id', $activePlan->id())
+                            ->whereIn('instrumento', $instruments[$indicatorId]));
+                    if (!empty($newLinks[$indicatorId])) {
+                        $obsolete->whereNotIn('objetivo_id', $newLinks[$indicatorId]);
+                    }
+                    $obsolete->delete();
                     DB::table('indicador_estado_objetivos')->updateOrInsert(
                         ['indicador_id' => $indicatorId],
                         ['estado' => $status, 'updated_at' => now(), 'created_at' => now()]
