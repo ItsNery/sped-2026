@@ -1405,6 +1405,8 @@ class IndicadorController extends Controller
                 $query->where('validado', true)->select('id_indicador', 'anio', 'valor_dato', 'resultados', 'validado');
             },
             'ods',
+            'objetivosPlaneacion',
+            'estadoObjetivos',
             'institucion:id,nombre'
         ]);
 
@@ -1414,8 +1416,7 @@ class IndicadorController extends Controller
                 Log::debug("IndicadorController@datosAbiertosPed: Caso 'total-indicadores-ped', no se añaden filtros 'where' adicionales.");
                 break;
             case 'indicadores-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo');
-                Log::debug("IndicadorController@datosAbiertosPed: Aplicado filtro where programa_derivado = 'Plan Estatal de Desarrollo'");
+                $this->applyOpenDataPedAxisFilter($indicadoresQuery);
                 break;
             case 'indicadores-pd-ped':
                 $this->applyDerivedProgramFilter($indicadoresQuery);
@@ -1428,34 +1429,12 @@ class IndicadorController extends Controller
                 $this->applyOpenDataProgramTypeFilter($indicadoresQuery, $parametro);
                 break;
             case 'indicadores-eje1-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
-                    ->where('programa', 'Humanismo con Bienestar');
-                Log::debug("IndicadorController@datosAbiertosPed: Aplicados filtros para Eje 1.");
-                break;
             case 'indicadores-eje2-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
-                    ->where('programa', 'Prosperidad y Estabilidad Económica');
-                Log::debug("IndicadorController@datosAbiertosPed: Aplicados filtros para Eje 2.");
-                break;
             case 'indicadores-eje3-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
-                    ->where('programa', 'Estado de Derecho, Seguridad y Justicia');
-                Log::debug("IndicadorController@datosAbiertosPed: Aplicados filtros para Eje 3.");
-                break;
             case 'indicadores-eje4-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
-                    ->where('programa', 'Desarrollo Urbano y Crecimiento Sostenible');
-                Log::debug("IndicadorController@datosAbiertosPed: Aplicados filtros para Eje 4.");
-                break;
             case 'indicadores-eje5-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
-                    ->where('programa', 'Gobierno Transformador y de Resultados');
-                Log::debug("IndicadorController@datosAbiertosPed: Aplicados filtros para Eje 5.");
-                break;
             case 'indicadores-eje6-ped':
-                $indicadoresQuery->whereHasMorph('indicadorable', [CatEje::class],
-                    fn (Builder $eje) => $eje->where('plan_id', $this->activePlan->id())->where('numero', 6));
-                Log::debug("IndicadorController@datosAbiertosPed: Aplicados filtros para Eje 6.");
+                $this->applyOpenDataPedAxisFilter($indicadoresQuery, (int) substr($parametro, -5, 1));
                 break;
             default:
                 Log::error('IndicadorController@datosAbiertosPed: Parámetro no válido recibido.', ['parametro' => $parametro]);
@@ -1507,6 +1486,7 @@ class IndicadorController extends Controller
                 'fecha_actualizacion'
             ]);
             $datosIndicadorBase = array_merge($datosIndicadorBase, $this->openDataFichaValues($indicador));
+            $datosIndicadorBase['objetivos'] = $this->openDataObjectiveText($indicador);
             $datosIndicadorBase['nombre_institucion'] = $indicador->institucion ? $indicador->institucion->nombre : 'N/A';
             return array_merge($datosIndicadorBase, $camposAnualesParaExcel, ['ods' => $ods]);
         });
@@ -1523,6 +1503,7 @@ class IndicadorController extends Controller
             $sheet->setCellValue('M1', 'Frecuencia de medición');
             $sheet->setCellValue('P1', 'Método de cálculo');
             $sheet->setCellValue('AI1', 'Responsable');
+            $sheet->setCellValue('AP1', 'Objetivo');
             $sheet->fromArray(['Año Meta', 'Resultados', 'Avance Meta (%)', 'Semaforización', 'Último Dato', 'Año Último Dato'], null, 'AJ1');
             $fila = 2;
             foreach ($indicadoresParaExcel as $indicadorDataRow) {
@@ -1570,6 +1551,7 @@ class IndicadorController extends Controller
                 $sheet->setCellValue("AM{$fila}", $indicadorDataRow['semaforizacion']);
                 $sheet->setCellValue("AN{$fila}", $indicadorDataRow['ultimo_dato']);
                 $sheet->setCellValue("AO{$fila}", $indicadorDataRow['anio_ultimo_dato']);
+                $sheet->setCellValue("AP{$fila}", $indicadorDataRow['objetivos']);
                 $fila++;
             }
             Log::debug('IndicadorController@datosAbiertosPed: Datos escritos en la hoja de Excel.');
@@ -1632,6 +1614,8 @@ class IndicadorController extends Controller
                 $query->where('validado', true)->select('id_indicador', 'anio', 'valor_dato', 'resultados', 'validado');
             },
             'ods:id,nombre',
+            'objetivosPlaneacion',
+            'estadoObjetivos',
             'institucion:id,nombre'
         ]);
 
@@ -1640,8 +1624,7 @@ class IndicadorController extends Controller
                 Log::debug("Caso 'total-indicadores-ped'");
                 break;
             case 'indicadores-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo');
-                Log::debug("IndicadorController@datosAbiertosPedCSV: Aplicado filtro where programa_derivado = 'Plan Estatal de Desarrollo'");
+                $this->applyOpenDataPedAxisFilter($indicadoresQuery);
                 break;
             case 'indicadores-pd-ped':
                 $this->applyDerivedProgramFilter($indicadoresQuery);
@@ -1654,34 +1637,12 @@ class IndicadorController extends Controller
                 $this->applyOpenDataProgramTypeFilter($indicadoresQuery, $parametro);
                 break;
             case 'indicadores-eje1-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
-                    ->where('programa', 'Humanismo con Bienestar');
-                Log::debug("IndicadorController@datosAbiertosPedCSV: Aplicados filtros para Eje 1.");
-                break;
             case 'indicadores-eje2-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
-                    ->where('programa', 'Prosperidad y Estabilidad Económica');
-                Log::debug("IndicadorController@datosAbiertosPedCSV: Aplicados filtros para Eje 2.");
-                break;
             case 'indicadores-eje3-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
-                    ->where('programa', 'Estado de Derecho, Seguridad y Justicia');
-                Log::debug("IndicadorController@datosAbiertosPedCSV: Aplicados filtros para Eje 3.");
-                break;
             case 'indicadores-eje4-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
-                    ->where('programa', 'Desarrollo Urbano y Crecimiento Sostenible');
-                Log::debug("IndicadorController@datosAbiertosPedCSV: Aplicados filtros para Eje 4.");
-                break;
             case 'indicadores-eje5-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
-                    ->where('programa', 'Gobierno Transformador y de Resultados');
-                Log::debug("IndicadorController@datosAbiertosPedCSV: Aplicados filtros para Eje 5.");
-                break;
             case 'indicadores-eje6-ped':
-                $indicadoresQuery->whereHasMorph('indicadorable', [CatEje::class],
-                    fn (Builder $eje) => $eje->where('plan_id', $this->activePlan->id())->where('numero', 6));
-                Log::debug("IndicadorController@datosAbiertosPedCSV: Aplicados filtros para Eje 6.");
+                $this->applyOpenDataPedAxisFilter($indicadoresQuery, (int) substr($parametro, -5, 1));
                 break;
             default:
                 Log::error('IndicadorController@datosAbiertosPedCSV: Parámetro no válido recibido.', ['parametro' => $parametro]);
@@ -1712,6 +1673,7 @@ class IndicadorController extends Controller
             $fila['Cobertura'] = $indicador->cobertura;
             $fila['Tendencia'] = $indicador->tendencia;
             $seguimiento = $this->openDataFichaValues($indicador);
+            $fila['Objetivo'] = $this->openDataObjectiveText($indicador);
             $fila['Resultados Generales'] = $seguimiento['resultados'];
             $fila['Avance Meta (%)'] = $seguimiento['avance'];
             $fila['Semaforización'] = $seguimiento['semaforizacion'];
@@ -1795,6 +1757,8 @@ class IndicadorController extends Controller
         )->with([
             'datosAnuales' => fn ($query) => $query->where('validado', true)->select('id', 'id_indicador', 'anio', 'valor_dato', 'resultados', 'validado'),
             'ods:id,nombre',
+            'objetivosPlaneacion',
+            'estadoObjetivos',
             'institucion:id,nombre'
         ]);
 
@@ -1803,8 +1767,7 @@ class IndicadorController extends Controller
                 Log::debug("Caso 'total-indicadores-ped'");
                 break;
             case 'indicadores-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo');
-                Log::debug("IndicadorController@datosAbiertosPedJSON: Aplicado filtro where programa_derivado = 'Plan Estatal de Desarrollo'");
+                $this->applyOpenDataPedAxisFilter($indicadoresQuery);
                 break;
             case 'indicadores-pd-ped':
                 $this->applyDerivedProgramFilter($indicadoresQuery);
@@ -1817,34 +1780,12 @@ class IndicadorController extends Controller
                 $this->applyOpenDataProgramTypeFilter($indicadoresQuery, $parametro);
                 break;
             case 'indicadores-eje1-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
-                    ->where('programa', 'Humanismo con Bienestar');
-                Log::debug("IndicadorController@datosAbiertosPedJSON: Aplicados filtros para Eje 1.");
-                break;
             case 'indicadores-eje2-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
-                    ->where('programa', 'Prosperidad y Estabilidad Económica');
-                Log::debug("IndicadorController@datosAbiertosPedJSON: Aplicados filtros para Eje 2.");
-                break;
             case 'indicadores-eje3-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
-                    ->where('programa', 'Estado de Derecho, Seguridad y Justicia');
-                Log::debug("IndicadorController@datosAbiertosPedJSON: Aplicados filtros para Eje 3.");
-                break;
             case 'indicadores-eje4-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
-                    ->where('programa', 'Desarrollo Urbano y Crecimiento Sostenible');
-                Log::debug("IndicadorController@datosAbiertosPedJSON: Aplicados filtros para Eje 4.");
-                break;
             case 'indicadores-eje5-ped':
-                $indicadoresQuery->where('programa_derivado', 'Plan Estatal de Desarrollo')
-                    ->where('programa', 'Gobierno Transformador y de Resultados');
-                Log::debug("IndicadorController@datosAbiertosPedJSON: Aplicados filtros para Eje 5.");
-                break;
             case 'indicadores-eje6-ped':
-                $indicadoresQuery->whereHasMorph('indicadorable', [CatEje::class],
-                    fn (Builder $eje) => $eje->where('plan_id', $this->activePlan->id())->where('numero', 6));
-                Log::debug("IndicadorController@datosAbiertosPedJSON: Aplicados filtros para Eje 6.");
+                $this->applyOpenDataPedAxisFilter($indicadoresQuery, (int) substr($parametro, -5, 1));
                 break;
             default:
                 Log::error('IndicadorController@datosAbiertosPedJson: Parámetro no válido recibido.', ['parametro' => $parametro]);
@@ -1863,6 +1804,10 @@ class IndicadorController extends Controller
 
         $datosParaJson = $indicadoresCollection->map(function ($indicador) use ($rangoDeAniosJson) {
             $datosIndicador = array_merge($indicador->toArray(), $this->openDataFichaValues($indicador));
+            $datosIndicador['objetivos'] = $indicador->objetivosPlaneacion->map(fn ($objetivo) => $objetivo->only(['instrumento', 'clave', 'objetivo', 'clave_tematica', 'tematica', 'documento_fuente']))->values();
+            $datosIndicador['estado_objetivos'] = $indicador->estadoObjetivos?->estado;
+            unset($datosIndicador['objetivos_planeacion'], $datosIndicador['estado_objetivos']);
+            $datosIndicador['estado_objetivos'] = $indicador->estadoObjetivos?->estado;
             $datosIndicador['frecuencia_de_medicion'] = $indicador->periodicidad;
             $datosIndicador['metodo_de_calculo'] = $indicador->formula;
             $datosIndicador['responsable'] = $indicador->institucion?->nombre ?? 'N/A';
@@ -2744,6 +2689,27 @@ class IndicadorController extends Controller
         }
 
         session()->forget('importFilePath');
+    }
+
+    private function openDataObjectiveText(Indicador $indicador): string
+    {
+        if ($indicador->estadoObjetivos?->estado === 'no_aplica') {
+            return 'No aplica';
+        }
+
+        return $indicador->objetivosPlaneacion
+            ->map(fn ($objective) => "{$objective->instrumento} | {$objective->clave}: {$objective->objetivo}")
+            ->implode(' ; ');
+    }
+
+    private function applyOpenDataPedAxisFilter(Builder $query, ?int $axisNumber = null): void
+    {
+        $query->whereHasMorph('indicadorable', [CatEje::class], function (Builder $axis) use ($axisNumber) {
+            $axis->where('plan_id', $this->activePlan->id());
+            if ($axisNumber !== null) {
+                $axis->where('numero', $axisNumber);
+            }
+        });
     }
 
     private function applyOpenDataProgramTypeFilter($query, string $type): void

@@ -48,6 +48,52 @@ class OpenDataPedTest extends TestCase
         $this->assertEmpty($sheet->getCell('B3')->getValue());
     }
 
+    public function test_ped_exports_include_only_the_selected_axis_of_the_active_plan(): void
+    {
+        $plan = CatPlanEstatalDesarrollo::create(['nombre' => 'PED activo', 'gobernador' => 'Gobernador']);
+        $otherPlan = CatPlanEstatalDesarrollo::create(['nombre' => 'Otro PED', 'gobernador' => 'Gobernador']);
+        config()->set('sped.active_plan_id', $plan->id);
+        $institution = Institucion::create(['nombre' => 'Institución', 'titular' => 'Titular']);
+        $attributes = [
+            'programa_derivado' => 'Plan Estatal de Desarrollo 2024-2030', 'programa' => 'Texto distinto',
+            'cod_tematica' => 'T1', 'tematica' => 'Tema', 'id_institucion' => $institution->id,
+            'linea_base' => 2023, 'dato_linea_base' => 10, 'meta_anio' => 2030, 'meta' => 20,
+            'meta_2024' => 20, 'unidad_medida' => 'Porcentaje', 'fuente' => 'Fuente',
+            'descripcion' => 'Descripción', 'periodicidad' => 'Anual', 'cobertura' => 'Estatal',
+            'tendencia' => 'Mayor es mejor', 'formula' => 'Dato / meta', 'fecha_actualizacion' => '2026-01-01',
+        ];
+        $indicators = [];
+        foreach (range(1, 6) as $number) {
+            $axis = CatEje::create(['nombre' => "Eje {$number}", 'numero' => $number, 'plan_id' => $plan->id]);
+            $indicators[$number] = $axis->indicadores()->create(array_merge($attributes, ['nombre' => "Indicador eje {$number}"]));
+        }
+        $otherAxis = CatEje::create(['nombre' => 'Eje anterior', 'numero' => 1, 'plan_id' => $otherPlan->id]);
+        $otherAxis->indicadores()->create(array_merge($attributes, ['nombre' => 'Indicador otro plan']));
+        $program = CatProgramaDerivadoSectorial::create(['nombre' => 'Programa prueba', 'color' => '#000000', 'icono' => 'fa-chart-line', 'plan_estatal' => $plan->id, 'documento' => 'https://example.test']);
+        $program->indicadores()->create(array_merge($attributes, ['nombre' => 'Indicador derivado']));
+
+        foreach (range(0, 6) as $number) {
+            $parameters = ['parametro' => $number === 0 ? 'indicadores-ped' : "indicadores-eje{$number}-ped", 'nombre_archivo' => "prueba-{$number}"];
+            $expected = $number === 0 ? array_values($indicators) : [$indicators[$number]];
+            $json = $this->post(route('datos-abiertos-ped.json'), $parameters)->assertOk()->assertJsonCount(count($expected), 'data')->json('data');
+            $this->assertEqualsCanonicalizing(array_map(fn ($indicator) => $indicator->id, $expected), array_column($json, 'id'));
+            $csv = $this->post(route('datos-abiertos-ped.csv'), $parameters)->assertOk()->streamedContent();
+            $excel = $this->post(route('datos-abiertos-ped'), $parameters)->assertOk();
+            $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($excel->baseResponse->getFile()->getPathname())->getActiveSheet();
+            $names = [];
+            for ($row = 2; $row <= count($expected) + 1; $row++) {
+                $names[] = $sheet->getCell("B{$row}")->getValue();
+            }
+            foreach ($expected as $indicator) {
+                $this->assertStringContainsString($indicator->nombre, $csv);
+            }
+            $this->assertEqualsCanonicalizing(array_map(fn ($indicator) => $indicator->nombre, $expected), $names);
+            $this->assertStringNotContainsString('Indicador otro plan', $csv);
+            $this->assertStringNotContainsString('Indicador derivado', $csv);
+            $this->assertEmpty($sheet->getCell('B' . (count($expected) + 2))->getValue());
+        }
+    }
+
     public function test_exports_use_validated_data_and_latest_year_results(): void
     {
         $plan = CatPlanEstatalDesarrollo::create(['nombre' => 'PED prueba', 'gobernador' => 'Gobernador']);

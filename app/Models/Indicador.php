@@ -199,6 +199,16 @@ class Indicador extends Model
         return $this->morphTo();
     }
 
+    public function objetivosPlaneacion(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(ObjetivoPlaneacion::class, 'indicador_objetivo_planeacion', 'indicador_id', 'objetivo_id');
+    }
+
+    public function estadoObjetivos(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(IndicadorEstadoObjetivo::class, 'indicador_id');
+    }
+
     /**
      * Obtiene los programas institucionales asociados.
      *
