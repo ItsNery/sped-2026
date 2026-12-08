@@ -1804,10 +1804,8 @@ class IndicadorController extends Controller
 
         $datosParaJson = $indicadoresCollection->map(function ($indicador) use ($rangoDeAniosJson) {
             $datosIndicador = array_merge($indicador->toArray(), $this->openDataFichaValues($indicador));
-            $datosIndicador['objetivos'] = $indicador->objetivosPlaneacion->map(fn ($objetivo) => $objetivo->only(['instrumento', 'clave', 'objetivo', 'clave_tematica', 'tematica', 'documento_fuente']))->values();
-            $datosIndicador['estado_objetivos'] = $indicador->estadoObjetivos?->estado;
             unset($datosIndicador['objetivos_planeacion'], $datosIndicador['estado_objetivos']);
-            $datosIndicador['estado_objetivos'] = $indicador->estadoObjetivos?->estado;
+            $datosIndicador['objetivo'] = $this->openDataObjectiveText($indicador);
             $datosIndicador['frecuencia_de_medicion'] = $indicador->periodicidad;
             $datosIndicador['metodo_de_calculo'] = $indicador->formula;
             $datosIndicador['responsable'] = $indicador->institucion?->nombre ?? 'N/A';
@@ -2698,7 +2696,7 @@ class IndicadorController extends Controller
         }
 
         return $indicador->objetivosPlaneacion
-            ->map(fn ($objective) => "{$objective->instrumento} | {$objective->clave}: {$objective->objetivo}")
+            ->pluck('objetivo')
             ->implode(' ; ');
     }
 

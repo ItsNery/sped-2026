@@ -14,6 +14,33 @@ class ObjetivosPlaneacionTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_institutional_objective_uses_the_principal_program_relationship(): void
+    {
+        $plan = CatPlanEstatalDesarrollo::create(['nombre' => 'PED', 'gobernador' => 'Gobernador']);
+        config()->set('sped.active_plan_id', $plan->id);
+        $institution = Institucion::create(['nombre' => 'Institución', 'titular' => 'Titular']);
+        $primary = (new \App\Models\CatProgramaDerivadoInstitucional())->forceFill(['nombre' => 'Programa principal', 'tipo' => 'Institucional', 'imagen' => 'imagen', 'descripcion' => 'Descripción', 'color' => '#000000', 'plan_estatal' => $plan->id]);
+        $primary->save();
+        $other = (new \App\Models\CatProgramaDerivadoInstitucional())->forceFill(['nombre' => 'Programa vinculado', 'tipo' => 'Institucional', 'imagen' => 'imagen', 'descripcion' => 'Descripción', 'color' => '#000000', 'plan_estatal' => $plan->id]);
+        $other->save();
+        $indicator = \App\Models\Indicador::create(['nombre' => 'Indicador', 'programa_derivado' => 'Programa principal', 'programa' => 'PI.1', 'cod_tematica' => 'T1', 'tematica' => 'Tema', 'id_institucion' => $institution->id, 'linea_base' => 2023, 'dato_linea_base' => 1, 'meta_anio' => 2030, 'meta' => 2, 'meta_2024' => 2, 'unidad_medida' => 'Porcentaje', 'fuente' => 'Fuente', 'descripcion' => 'Descripción', 'periodicidad' => 'Anual', 'cobertura' => 'Estatal', 'tendencia' => 'Mayor es mejor', 'fecha_actualizacion' => '2026-01-01', 'formula' => 'Dato']);
+        $indicator->programasInstitucionales()->attach([$primary->id, $other->id]);
+        $sheet = new Spreadsheet();
+        $sheet->getActiveSheet()->fromArray([['Datos'], ['No.', 'Indicador', 'Institución responsable', 'Programa Derivado', 'Programa', 'ID - Temática', 'Temática', 'ID - Objetivo', 'Objetivo'], [$indicator->id, 'Indicador', null, 'Programa principal', null, null, null, 'PI.1', 'Objetivo institucional']]);
+        $file = tempnam(sys_get_temp_dir(), 'objetivos');
+        try {
+            (new Xlsx($sheet))->save($file);
+            $this->artisan('sped:revisar-objetivos', ['archivo' => $file, '--execute' => true])->assertExitCode(0);
+            $this->assertDatabaseCount('indicador_objetivo_planeacion', 1);
+            $sheet->getActiveSheet()->setCellValue('D3', 'Programa vinculado');
+            (new Xlsx($sheet))->save($file);
+            $this->artisan('sped:revisar-objetivos', ['archivo' => $file, '--execute' => true])->assertExitCode(1);
+            $this->assertDatabaseCount('indicador_objetivo_planeacion', 1);
+        } finally {
+            unlink($file);
+        }
+    }
+
     public function test_review_reports_objectives_and_no_aplica_without_writing(): void
     {
         $plan = CatPlanEstatalDesarrollo::create(['nombre' => 'Plan Estatal de Desarrollo 2024-2030', 'gobernador' => 'Gobernador']);
@@ -44,14 +71,16 @@ class ObjetivosPlaneacionTest extends TestCase
             $this->assertDatabaseCount('indicador_objetivo_planeacion', 2);
             $this->assertDatabaseHas('indicador_estado_objetivos', ['indicador_id' => $second->id, 'estado' => 'no_aplica']);
             $this->post(route('datos-abiertos-ped.json'), ['parametro' => 'indicadores-ped'])
-                ->assertOk()->assertJsonCount(2, 'data.0.objetivos')->assertJsonPath('data.1.estado_objetivos', 'no_aplica');
+                ->assertOk()->assertJsonPath('data.0.objetivo', 'Objetivo uno ; Objetivo dos')
+                ->assertJsonPath('data.1.objetivo', 'No aplica')
+                ->assertJsonMissingPath('data.0.objetivos');
             $csv = $this->post(route('datos-abiertos-ped.csv'), ['parametro' => 'indicadores-ped'])->assertOk()->streamedContent();
             $this->assertStringContainsString('Objetivo uno', $csv);
             $this->assertStringContainsString('Objetivo dos', $csv);
             $this->assertStringContainsString('No aplica', $csv);
             $excel = $this->post(route('datos-abiertos-ped'), ['parametro' => 'indicadores-ped', 'nombre_archivo' => 'objetivos'])->assertOk();
             $output = \PhpOffice\PhpSpreadsheet\IOFactory::load($excel->baseResponse->getFile()->getPathname())->getActiveSheet();
-            $this->assertStringContainsString('Objetivo uno', $output->getCell('AP2')->getValue());
+            $this->assertSame('Objetivo uno ; Objetivo dos', $output->getCell('AP2')->getValue());
             $this->assertSame('No aplica', $output->getCell('AP3')->getValue());
 
             $sheet->getActiveSheet()->setCellValue('H3', '1.3');
@@ -65,9 +94,8 @@ class ObjetivosPlaneacionTest extends TestCase
             $this->assertDatabaseCount('indicador_objetivo_planeacion', 2);
             $this->assertDatabaseHas('indicador_estado_objetivos', ['indicador_id' => $second->id, 'estado' => 'registrado']);
             $this->post(route('datos-abiertos-ped.json'), ['parametro' => 'indicadores-ped'])
-                ->assertOk()->assertJsonCount(1, 'data.0.objetivos')
-                ->assertJsonPath('data.0.objetivos.0.objetivo', 'Objetivo actualizado')
-                ->assertJsonPath('data.1.objetivos.0.objetivo', 'Objetivo incorporado');
+                ->assertOk()->assertJsonPath('data.0.objetivo', 'Objetivo actualizado')
+                ->assertJsonPath('data.1.objetivo', 'Objetivo incorporado');
 
             $sheet->getActiveSheet()->setCellValue('B3', 'Nombre incorrecto');
             (new Xlsx($sheet))->save($file);

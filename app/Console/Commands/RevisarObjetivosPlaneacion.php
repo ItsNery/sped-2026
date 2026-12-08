@@ -44,14 +44,13 @@ class RevisarObjetivosPlaneacion extends Command
             }
         }
 
-        $indicators = Indicador::forPlan($activePlan->id())->select('id', 'nombre', 'programa_derivado', 'indicadorable_type')->get()->keyBy('id');
+        $indicators = Indicador::forPlan($activePlan->id())->select('id', 'nombre', 'programa_derivado', 'indicadorable_type', 'indicadorable_id')->with(['indicadorable', 'programasInstitucionales'])->get()->keyBy('id');
         $errors = [];
         $seen = [];
         $objectives = [];
         $links = 0;
         $records = [];
         $statuses = [];
-        $instruments = [];
         $notApplicable = 0;
         $missingSource = 0;
         $rowCount = 0;
@@ -76,14 +75,25 @@ class RevisarObjetivosPlaneacion extends Command
             $instrument = trim((string) ($row[3] ?? ''));
             $notApplicableRow = $this->normalize($row[8] ?? '') === 'no aplica';
             $planAliases = ['plan estatal de desarrollo', 'plan estatal de desarrollo 2024-2030'];
-            if ($this->normalize($indicator->programa_derivado) !== $this->normalize($instrument)
-                && !($indicator->indicadorable_type === CatEje::class && in_array($this->normalize($instrument), $planAliases, true) && in_array($this->normalize($indicator->programa_derivado), $planAliases, true))) {
+            $parent = $indicator->indicadorable;
+            if ($indicator->indicadorable_type === CatEje::class) {
+                $validInstrument = in_array($this->normalize($instrument), $planAliases, true);
+                $instrumentKey = 'ped:'.$activePlan->id();
+            } elseif ($parent !== null) {
+                $validInstrument = $this->normalize($parent->nombre) === $this->normalize($instrument);
+                $instrumentKey = $indicator->indicadorable_type.':'.$indicator->indicadorable_id;
+            } else {
+                $matches = $indicator->programasInstitucionales->filter(fn ($program) =>
+                    (int) $program->plan_estatal === $activePlan->id()
+                    && $this->normalize($program->nombre) === $this->normalize($instrument)
+                    && $this->normalize($program->nombre) === $this->normalize($indicator->programa_derivado));
+                $validInstrument = $matches->count() === 1;
+                $instrumentKey = $validInstrument ? get_class($matches->first()).':'.$matches->first()->id : '';
+            }
+            if (!$validInstrument) {
                 $errors[] = "Fila {$line}: el instrumento no coincide con el indicador {$id}.";
                 continue;
             }
-            $instruments[(int) $id] = $indicator->indicadorable_type === CatEje::class
-                && in_array($this->normalize($instrument), $planAliases, true)
-                ? ['Plan Estatal de Desarrollo', 'Plan Estatal de Desarrollo 2024-2030'] : [$instrument];
             if ($notApplicableRow) {
                 if (!empty($row[14]) || !empty($row[18])) {
                     $errors[] = "Fila {$line}: No aplica tiene objetivos adicionales.";
@@ -105,7 +115,7 @@ class RevisarObjetivosPlaneacion extends Command
                     $errors[] = "Fila {$line}: falta clave o texto del objetivo.";
                     continue;
                 }
-                $key = $this->normalize($instrument).'|'.$this->normalize($code);
+                $key = $instrumentKey.'|'.$this->normalize($code);
                 if (isset($objectives[$key]) && $objectives[$key] !== $text) {
                     $errors[] = "Fila {$line}: el objetivo {$code} tiene textos contradictorios.";
                     continue;
@@ -115,7 +125,6 @@ class RevisarObjetivosPlaneacion extends Command
                 $records[] = [
                     'indicador_id' => (int) $id,
                     'identidad' => hash('sha256', $activePlan->id().'|'.$key),
-                    'instrumento' => $instrument,
                     'clave' => $code,
                     'objetivo' => $text,
                     'clave_tematica' => trim((string) ($row[$themeColumns[0]] ?? '')) ?: null,
@@ -137,11 +146,20 @@ class RevisarObjetivosPlaneacion extends Command
             return self::FAILURE;
         }
         if ($this->option('execute')) {
-            DB::transaction(function () use ($records, $statuses, $instruments, $activePlan): void {
+            DB::transaction(function () use ($records, $statuses, $activePlan): void {
                 $newLinks = [];
                 foreach ($records as $record) {
                     $indicatorId = $record['indicador_id'];
                     unset($record['indicador_id']);
+                    $existing = DB::table('objetivos_planeacion')
+                        ->join('indicador_objetivo_planeacion', 'objetivos_planeacion.id', '=', 'indicador_objetivo_planeacion.objetivo_id')
+                        ->where('indicador_objetivo_planeacion.indicador_id', $indicatorId)
+                        ->where('objetivos_planeacion.plan_id', $activePlan->id())
+                        ->where('objetivos_planeacion.clave', $record['clave'])
+                        ->select('objetivos_planeacion.identidad')->first();
+                    if ($existing !== null) {
+                        $record['identidad'] = $existing->identidad;
+                    }
                     DB::table('objetivos_planeacion')->updateOrInsert(
                         ['identidad' => $record['identidad']],
                         array_merge($record, ['plan_id' => $activePlan->id(), 'updated_at' => now(), 'created_at' => now()])
@@ -157,8 +175,7 @@ class RevisarObjetivosPlaneacion extends Command
                     $obsolete = DB::table('indicador_objetivo_planeacion')
                         ->where('indicador_id', $indicatorId)
                         ->whereIn('objetivo_id', DB::table('objetivos_planeacion')
-                            ->select('id')->where('plan_id', $activePlan->id())
-                            ->whereIn('instrumento', $instruments[$indicatorId]));
+                            ->select('id')->where('plan_id', $activePlan->id()));
                     if (!empty($newLinks[$indicatorId])) {
                         $obsolete->whereNotIn('objetivo_id', $newLinks[$indicatorId]);
                     }
